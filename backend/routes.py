@@ -51,3 +51,95 @@ def parse_json(data):
 ######################################################################
 # INSERT CODE HERE
 ######################################################################
+
+@app.route('/health', methods=['GET'])
+def health_check():
+    try:
+        # Perform a simple operation to check the connection
+        client.admin.command('ping')
+        return jsonify({"status": "OK"}), 200
+    except Exception as e:
+        app.logger.error(f"Health check failed: {str(e)}")
+        return jsonify({"status": "unhealthy", "error": str(e)}), 500
+
+
+@app.route('/count', methods=['GET'])
+def count_songs():
+    try:
+        count = db.songs.count_documents({})
+        return jsonify({"count": count}), 200
+    except Exception as e:
+        app.logger.error(f"Error counting songs: {str(e)}")
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route('/song', methods=['GET'])
+def songs():
+    try:
+        songs = list(db.songs.find())
+        return jsonify(parse_json(songs)), 200
+    except Exception as e:
+        app.logger.error(f"Error retrieving songs: {str(e)}")
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route('/song/<int:id>', methods=['GET'])
+def get_song_by_id(id):
+    try:
+        song = db.songs.find_one({"id": id})
+        if song:
+            return jsonify(parse_json(song)), 200
+        else:
+            return jsonify({"error": "Song not found"}), 404
+    except Exception as e:
+        app.logger.error(f"Error retrieving song: {str(e)}")
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route('/song', methods=['POST'])
+def create_song():
+    try:
+        data = request.get_json()
+        if not data:
+            return jsonify({"error": "No input data provided"}), 400
+        
+        song = db.songs.find_one({"id": data.get("id")})
+        if song:
+            return jsonify({"Message":"song with id 323 already present"}), 302
+        else:
+            result: InsertOneResult = db.songs.insert_one(data)
+            return jsonify({"inserted_id": parse_json(result.inserted_id)}), 201
+    except Exception as e:
+        app.logger.error(f"Error creating song: {str(e)}")
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route('/song/<int:id>', methods=['PUT'])
+def update_song(id):
+    try:
+        song = db.songs.find_one({"id": id})
+        if song:
+            updated_song = db.songs.update_one({"id": id}, {"$set": request.get_json()})
+            if updated_song.modified_count > 0:
+                return jsonify(parse_json(db.songs.find_one({"id": id}))), 201
+            else:
+                return jsonify({"message": "Song found, but nothing updated"}), 200
+        else:
+            return jsonify({"error": "Song not found"}), 404
+    except Exception as e:
+        app.logger.error(f"Error updating song: {str(e)}")
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route('/song/<int:id>', methods=['DELETE'])
+def delete_song(id):
+    try:
+        song = db.songs.find_one({"id": id})
+        if song:
+            db.songs.delete_one({"id": id})
+            return "", 204
+        else:
+            return jsonify({"error": "Song not found"}), 404
+    except Exception as e:
+        app.logger.error(f"Error deleting song: {str(e)}")
+        return jsonify({"error": str(e)}), 500
